@@ -1,0 +1,64 @@
+# Local demo: PostgreSQL + Prometheus + shipyard server and worker.
+#   docker compose up -d --build
+#   open http://localhost:8080
+name: shipyard
+
+x-shipyard: &shipyard
+  build: .
+  image: shipyard:dev
+  environment:
+    SHIPYARD_CONFIG: /etc/shipyard/shipyard.yaml
+    SHIPYARD_DATABASE_URL: postgres://shipyard:shipyard@postgres:5432/shipyard?sslmode=disable
+  volumes:
+    - ./deploy/compose/shipyard.yaml:/etc/shipyard/shipyard.yaml:ro
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shipyard
+      POSTGRES_PASSWORD: shipyard
+      POSTGRES_DB: shipyard
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shipyard"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  migrate:
+    <<: *shipyard
+    command: ["migrate"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+
+  server:
+    <<: *shipyard
+    command: ["server"]
+    ports: ["8080:8080"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: unless-stopped
+
+  worker:
+    <<: *shipyard
+    command: ["worker"]
+    ports: ["9091:9091"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    ports: ["9090:9090"]
+    volumes:
+      - ./deploy/compose/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+volumes:
+  pgdata:

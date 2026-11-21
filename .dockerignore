@@ -1,0 +1,9 @@
+.git
+.github
+.gitlab-ci.yml
+bin
+dist
+docs
+*.md
+deploy/helm
+test/e2e/.work

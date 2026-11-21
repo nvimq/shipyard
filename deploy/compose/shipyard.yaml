@@ -1,0 +1,58 @@
+# Local demo configuration for docker compose. Demo tokens only — never reuse.
+#   deploy role:  SHIPYARD_TOKEN=demo-token
+#   approve role: SHIPYARD_TOKEN=demo-approver
+database:
+  url: postgres://shipyard:shipyard@postgres:5432/shipyard?sslmode=disable # overridden by SHIPYARD_DATABASE_URL
+
+auth:
+  anonymousRead: true
+  tokens:
+    - name: ci
+      sha256: 7c43ef5ae21d43ce2743f770c68e24def1a43ee2f416d2438410c8af7af2ff2c # demo-token
+      roles: [deploy]
+    - name: release-manager
+      sha256: 62e09a13d5dff5e69890e2d16f3a5d6f2d113a7369d08a6e62eabde7cc26eda6 # demo-approver
+      roles: [approve]
+
+worker:
+  concurrency: 2
+  pollInterval: 1s
+  leaseDuration: 30s
+  heartbeatInterval: 10s
+  shutdownTimeout: 45s # below compose stop_grace_period (60s)
+
+prometheus:
+  url: http://prometheus:9090
+
+targets:
+  sandbox:
+    type: noop
+
+environments:
+  stage: {}
+  prod:
+    protected: true
+
+services:
+  hello:
+    environments:
+      stage:
+        target: sandbox
+        params:
+          delay: 3s
+          # Versions ending in -bad fail target verification and are rolled back.
+          failVerifyVersions: ["*-bad"]
+        gates:
+          # A real query against the compose Prometheus: both shipyard
+          # processes must be up while the new version settles.
+          - name: control-plane-up
+            query: min(up{job=~"shipyard-.*"})
+            op: ">="
+            threshold: 1
+            initialDelay: 2s
+            for: 10s
+            interval: 5s
+      prod:
+        target: sandbox
+        params:
+          delay: 3s
