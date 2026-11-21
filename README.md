@@ -4,21 +4,30 @@
 
 > Personal project, started November 2026, to explore what a next-generation internal deployment system looks like when it is kept boring: one Go binary, PostgreSQL, no message broker. It has no production users. Design notes: [docs/architecture.md](docs/architecture.md).
 
+Excerpt from the kind e2e test (`make e2e`), Helm debug lines trimmed:
+
 ```text
 $ shipyard deploy --service hello --env stage --version 1.1.0-faulty --wait
-deployment 6f1c… created: hello 1.1.0-faulty → stage [pending]
-  14:02:11  claimed  claimed by shipyard-worker-7d9c (attempt 1, status running)
-  14:02:12  plan     helm upgrade hello in namespace hello-stage from revision 1 (chart hello-0.1.0) with version=1.1.0-faulty
-  14:02:19  log      helm upgrade hello: revision 2 deployed
-  14:02:19  state    running → verifying
-  14:02:49  gate     gate error-ratio: value 0.4932 < 0.05 does not hold
-  14:02:49  state    verifying → rolling_back: gate error-ratio failed: value 0.4932 < 0.05 does not hold
-  14:02:56  log      helm rollback hello to revision 1
-  14:02:58  state    rolling_back → rolled_back
-deployment 6f1c… rolled_back in 47s
-error: deployment 6f1c… ended rolled_back: gate error-ratio failed: …
+deployment 78519903-c62f-4778-ba73-0ab41a54b624 created: hello 1.1.0-faulty → stage [pending]
+  21:43:49  created  deploy 1.1.0-faulty of hello to stage
+  21:43:50  claimed  claimed by shipyard-worker-d9c558b6-nhprr (attempt 1, status running)
+  21:43:50  plan     helm upgrade hello in namespace hello-stage from revision 1 (chart hello-0.1.0) with version=1.1.0-faulty
+  21:43:52  log      helm upgrade hello: revision 2 deployed
+  21:43:52  state    running → verifying
+  21:43:52  gate     gate error-ratio: watching sum(rate(hello_http_requests_total{…,version="1.1.0-faulty",code="500"}[30s])) / sum(…) < 0.05 for 30s (initial delay 30s)
+  21:44:22  gate     gate error-ratio: value 0.495 < 0.05 does not hold
+  21:44:22  state    verifying → rolling_back: gate error-ratio failed: value 0.495 < 0.05 does not hold
+  21:44:22  log      helm rollback hello to revision 1
+  21:44:24  state    rolling_back → rolled_back
+deployment 78519903-c62f-4778-ba73-0ab41a54b624 rolled_back in 34s
+error: deployment 78519903-… ended rolled_back: gate error-ratio failed: value 0.495 < 0.05 does not hold
 $ echo $?
 1
+$ helm history hello -n hello-stage
+REVISION  STATUS      CHART        DESCRIPTION
+1         superseded  hello-0.1.0  Install complete
+2         superseded  hello-0.1.0  Upgrade complete
+3         deployed    hello-0.1.0  Rollback to 1
 ```
 
 ## Why
