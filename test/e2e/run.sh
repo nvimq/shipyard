@@ -30,12 +30,20 @@ log "creating kind cluster $CLUSTER"
 kind get clusters | grep -qx "$CLUSTER" || kind create cluster --name "$CLUSTER" --wait 120s
 
 log "building images"
-docker build -q -t shipyard:e2e "$ROOT"
-docker build -q -t hello:dev -f "$ROOT/examples/hello/Dockerfile" "$ROOT"
+# Single-platform images without attestation manifests: `kind load` cannot
+# import multi-platform indexes from Docker Desktop's containerd store.
+docker build -q --provenance=false -t shipyard:e2e "$ROOT"
+docker build -q --provenance=false -t hello:dev -f "$ROOT/examples/hello/Dockerfile" "$ROOT"
+kind load docker-image --name "$CLUSTER" shipyard:e2e hello:dev
+# Third-party images: save one platform to an archive and load it, instead of
+# letting the node pull from Docker Hub (slow, rate limited).
+ARCH=$(docker version --format '{{.Server.Arch}}')
 for img in postgres:17-alpine prom/prometheus:v3.5.0; do
-  docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img"
+  docker image inspect "$img" >/dev/null 2>&1 || docker pull -q --platform "linux/$ARCH" "$img"
+  archive="$WORK/$(tr '/:' '__' <<<"$img").tar"
+  docker save --platform "linux/$ARCH" "$img" -o "$archive"
+  kind load image-archive --name "$CLUSTER" "$archive"
 done
-kind load docker-image --name "$CLUSTER" shipyard:e2e hello:dev postgres:17-alpine prom/prometheus:v3.5.0
 
 log "installing PostgreSQL and Prometheus"
 k apply -f "$ROOT/test/e2e/infra.yaml"
