@@ -125,3 +125,17 @@ func TestHeartbeatMustBeShorterThanLease(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// The configs shipped in the repository must stay valid.
+func TestShippedConfigsLoad(t *testing.T) {
+	for _, path := range []string{"../../examples/shipyard.yaml", "../../deploy/compose/shipyard.yaml"} {
+		cfg, err := Load(path)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		if len(cfg.Services) == 0 {
+			t.Errorf("%s: no services", path)
+		}
+	}
+}
