@@ -46,9 +46,10 @@ type APIError struct {
 	ActiveID string
 }
 
+// Error includes the active deployment's ID for lock conflicts (HTTP 409).
 func (e *APIError) Error() string {
 	msg := fmt.Sprintf("shipyard API: HTTP %d: %s", e.Status, e.Message)
-	if e.ActiveID != "" {
+	if e.ActiveID != "" && !strings.Contains(e.Message, e.ActiveID) {
 		msg += " (active deployment " + e.ActiveID + ")"
 	}
 	return msg
