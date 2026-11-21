@@ -1,0 +1,36 @@
+{{template "head" "status"}}
+<h2>Services</h2>
+<table>
+  <tr><th>Service</th><th>Environment</th><th>Target</th><th>Current version</th><th>Deployed</th></tr>
+  {{range .Services}}
+  <tr>
+    <td>{{.Service}}</td>
+    <td>{{.Environment}}{{if .Protected}} <span class="muted">🔒 protected</span>{{end}}</td>
+    <td class="mono">{{.Target}}</td>
+    <td class="mono">{{if .CurrentVersion}}{{.CurrentVersion}}{{else}}<span class="muted">never deployed</span>{{end}}</td>
+    <td class="muted">{{ago .DeployedAt}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="5" class="muted">No services configured.</td></tr>
+  {{end}}
+</table>
+
+<h2>Recent deployments</h2>
+<table>
+  <tr><th>ID</th><th>Service</th><th>Env</th><th>Version</th><th>Status</th><th>By</th><th>Created</th><th>Duration</th></tr>
+  {{range .Deployments}}
+  <tr>
+    <td class="mono"><a href="/ui/deployments/{{.ID}}">{{short .ID}}</a></td>
+    <td>{{.Service}}</td>
+    <td>{{.Environment}}</td>
+    <td class="mono">{{.Version}}{{if eq .Kind "rollback"}} <span class="muted">(rollback)</span>{{end}}</td>
+    <td><span class="badge {{.Status}}">{{.Status}}</span>{{if .AwaitingApproval}} <span class="muted">awaiting approval</span>{{end}}</td>
+    <td class="muted">{{.RequestedBy}}</td>
+    <td class="muted">{{ts .CreatedAt}}</td>
+    <td class="muted">{{duration .}}</td>
+  </tr>
+  {{else}}
+  <tr><td colspan="8" class="muted">No deployments yet. Try <code>shipyard deploy --service … --env … --version …</code></td></tr>
+  {{end}}
+</table>
+{{template "foot"}}

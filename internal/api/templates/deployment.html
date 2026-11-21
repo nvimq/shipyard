@@ -1,0 +1,29 @@
+{{template "head" (print "deployment " (short .D.ID))}}
+{{with .D}}
+<h2>{{.Service}} → {{.Environment}} · <span class="mono">{{.Version}}</span> <span class="badge {{.Status}}">{{.Status}}</span></h2>
+<table>
+  <tr><th>ID</th><td class="mono">{{.ID}}</td></tr>
+  <tr><th>Kind</th><td>{{.Kind}}</td></tr>
+  <tr><th>Requested by</th><td>{{.RequestedBy}}</td></tr>
+  {{if .ApprovalRequired}}<tr><th>Approval</th><td>{{if .ApprovedBy}}approved by {{.ApprovedBy}}{{else}}<strong>awaiting approval</strong> — <code>shipyard approve {{.ID}}</code>{{end}}</td></tr>{{end}}
+  {{if .PreviousVersion}}<tr><th>Previous version</th><td class="mono">{{.PreviousVersion}}</td></tr>{{end}}
+  {{if .Reason}}<tr><th>Reason</th><td>{{.Reason}}</td></tr>{{end}}
+  <tr><th>Attempts</th><td>{{.Attempts}}{{if .LeaseOwner}} · leased by <span class="mono">{{.LeaseOwner}}</span>{{end}}</td></tr>
+  <tr><th>Created</th><td>{{ts .CreatedAt}}</td></tr>
+  <tr><th>Duration</th><td>{{duration .}}</td></tr>
+</table>
+{{end}}
+
+<h2>Audit trail</h2>
+<table>
+  <tr><th>Time</th><th>Type</th><th>Actor</th><th>Message</th></tr>
+  {{range .Events}}
+  <tr>
+    <td class="muted mono">{{ts .CreatedAt}}</td>
+    <td>{{.Type}}</td>
+    <td class="muted mono">{{.Actor}}</td>
+    <td><pre>{{.Message}}</pre></td>
+  </tr>
+  {{end}}
+</table>
+{{template "foot"}}
