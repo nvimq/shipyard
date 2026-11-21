@@ -1,0 +1,79 @@
+# Illustrative: deploy a versioned build of an IIS application, one host at a
+# time, taking each host out of the load balancer while its app pool is
+# switched. shipyard passes shipyard_version / shipyard_action and the
+# binding's extraVars (app_pool, site_path, artifact_url).
+#
+# For rollback shipyard runs the same playbook with shipyard_action=rollback
+# and shipyard_version set to the previous version: releases stay side by side
+# on disk, so rolling back only re-points the site.
+#
+# Requires the ansible.windows, community.windows and microsoft.iis collections and pywinrm
+# (the shipyard:ansible image ships them). Syntax-checked in CI; not run
+# against real hosts by this repository.
+- name: Deploy a versioned release to IIS
+  hosts: all
+  serial: 1
+  gather_facts: false
+  vars:
+    release_dir: '{{ site_path }}\releases\{{ shipyard_version }}'
+    zip_path: 'C:\Windows\Temp\{{ shipyard_service }}-{{ shipyard_version }}.zip'
+    health_url: "http://localhost/{{ app_pool | lower }}/health"
+
+  tasks:
+    - name: Drain host from the load balancer
+      ansible.windows.win_file:
+        path: '{{ site_path }}\app_offline.htm'
+        state: touch
+
+    - name: Download and unpack the release (deploy only)
+      when: shipyard_action == "deploy"
+      block:
+        - name: Download artifact
+          ansible.windows.win_get_url:
+            url: "{{ artifact_url }}/{{ shipyard_version }}.zip"
+            dest: "{{ zip_path }}"
+            force: false
+
+        - name: Unpack into a versioned directory
+          community.windows.win_unzip:
+            src: "{{ zip_path }}"
+            dest: "{{ release_dir }}"
+            creates: '{{ release_dir }}\web.config'
+
+    - name: Fail early if the release directory is missing (rollback to a pruned version)
+      ansible.windows.win_stat:
+        path: '{{ release_dir }}\web.config'
+      register: release
+      failed_when: not release.stat.exists
+
+    - name: Stop the app pool
+      microsoft.iis.web_app_pool:
+        name: "{{ app_pool }}"
+        state: stopped
+
+    - name: Point the site at the release
+      microsoft.iis.web_application:
+        name: "{{ app_pool | lower }}"
+        site: Default Web Site
+        physical_path: "{{ release_dir }}"
+        application_pool: "{{ app_pool }}"
+        state: present
+
+    - name: Start the app pool
+      microsoft.iis.web_app_pool:
+        name: "{{ app_pool }}"
+        state: started
+
+    - name: Wait until the application answers
+      ansible.windows.win_uri:
+        url: "{{ health_url }}"
+        status_code: 200
+      register: health
+      retries: 12
+      delay: 5
+      until: health is succeeded
+
+    - name: Put host back into the load balancer
+      ansible.windows.win_file:
+        path: '{{ site_path }}\app_offline.htm'
+        state: absent

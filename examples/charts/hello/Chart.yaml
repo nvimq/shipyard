@@ -1,0 +1,6 @@
+apiVersion: v2
+name: hello
+description: Sample service deployed by shipyard in the demo and e2e test
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

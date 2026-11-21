@@ -1,0 +1,71 @@
+# shipyard chart values for the kind e2e test (test/e2e/run.sh).
+image:
+  repository: shipyard
+  tag: e2e
+  pullPolicy: Never
+
+database:
+  existingSecret: shipyard-db
+
+server:
+  replicas: 1
+worker:
+  replicas: 1
+  concurrency: 2
+  terminationGracePeriodSeconds: 60
+  # The sample chart, packaged into a ConfigMap by run.sh. Real setups use
+  # an OCI registry (params.chart: oci://...).
+  extraVolumes:
+    - name: charts
+      configMap:
+        name: sample-charts
+  extraVolumeMounts:
+    - name: charts
+      mountPath: /charts
+      readOnly: true
+
+rbac:
+  namespaces: [hello-stage]
+
+config:
+  auth:
+    anonymousRead: true
+    tokens:
+      - name: e2e
+        sha256: cc318af2129b329b084ebdf17f2608bf3d8a7da6082f345cebf205833876fd88 # e2e-token
+        roles: [deploy]
+  worker:
+    metricsListen: ":9091"
+    shutdownTimeout: 45s
+    pollInterval: 1s
+  prometheus:
+    url: http://prometheus.monitoring.svc:9090
+  targets:
+    kind:
+      type: helm
+      helm:
+        timeout: 3m
+  environments:
+    stage: {}
+  services:
+    hello:
+      environments:
+        stage:
+          target: kind
+          params:
+            chart: /charts/hello.tgz
+            namespace: hello-stage
+            versionKey: version
+          gates:
+            # Error ratio of the *new* version only: during a rolling update
+            # old pods keep serving and must not dilute the signal.
+            - name: error-ratio
+              query: >-
+                sum(rate(hello_http_requests_total{namespace="{{ .Service }}-{{ .Environment }}",version="{{ .Version }}",code="500"}[30s]))
+                /
+                sum(rate(hello_http_requests_total{namespace="{{ .Service }}-{{ .Environment }}",version="{{ .Version }}"}[30s]))
+              op: "<"
+              threshold: 0.05
+              initialDelay: 30s
+              for: 30s
+              interval: 10s

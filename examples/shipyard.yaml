@@ -1,0 +1,127 @@
+# Example shipyard.yaml for a product team with review, stage and prod
+# environments across Kubernetes and Windows hosts. Every field is documented
+# in the README config reference.
+
+database:
+  url: postgres://shipyard@db.internal:5432/shipyard?sslmode=verify-full # or SHIPYARD_DATABASE_URL
+
+server:
+  listen: ":8080"
+  shutdownTimeout: 15s
+
+auth:
+  anonymousRead: false
+  tokens:
+    # `shipyard hash-token --generate` prints a token and its hash.
+    - name: release-managers
+      sha256: 62e09a13d5dff5e69890e2d16f3a5d6f2d113a7369d08a6e62eabde7cc26eda6
+      roles: [approve]
+  # GitLab CI jobs authenticate with an id_token (no stored secret):
+  #   id_tokens: {SHIPYARD_TOKEN: {aud: shipyard}}
+  oidc:
+    issuer: https://gitlab.example.com
+    jwksURL: https://gitlab.example.com/oauth/discovery/keys
+    audience: shipyard
+    roles: [deploy]
+    allowedProjects: ["shop/*", "platform/*"]
+    subjectClaim: sub
+
+worker:
+  concurrency: 4
+  pollInterval: 2s
+  leaseDuration: 60s
+  heartbeatInterval: 15s
+  maxAttempts: 3
+  shutdownTimeout: 5m
+  retry: {attempts: 4, initial: 2s, max: 30s}
+
+prometheus:
+  url: http://prometheus.monitoring.svc:9090
+  timeout: 10s
+
+targets:
+  k8s-stage:
+    type: helm
+    helm:
+      kubeconfig: /etc/shipyard/kubeconfigs/stage.yaml
+      context: stage
+      timeout: 5m
+  k8s-prod:
+    type: helm
+    helm:
+      kubeconfig: /etc/shipyard/kubeconfigs/prod.yaml
+      timeout: 10m
+  iis-prod:
+    type: ansible
+    ansible:
+      inventory: /etc/shipyard/ansible/inventory.ini
+      timeout: 20m
+      env:
+        ANSIBLE_CONFIG: /etc/shipyard/ansible/ansible.cfg
+
+environments:
+  review: {}
+  stage: {}
+  prod:
+    protected: true
+
+services:
+  storefront:
+    environments:
+      review:
+        target: k8s-stage
+        params:
+          chart: oci://registry.example.com/charts/storefront
+          chartVersion: 3.2.0
+          namespace: storefront-review
+          values: {replicaCount: 1}
+      stage:
+        target: k8s-stage
+        params: &storefront
+          chart: oci://registry.example.com/charts/storefront
+          chartVersion: 3.2.0
+          versionKey: image.tag
+        gates: &storefront-gates
+          - name: error-ratio
+            query: >-
+              sum(rate(http_requests_total{namespace="storefront-{{ .Environment }}",code=~"5.."}[2m]))
+              / sum(rate(http_requests_total{namespace="storefront-{{ .Environment }}"}[2m]))
+            op: "<"
+            threshold: 0.01
+            initialDelay: 1m
+            for: 5m
+            interval: 30s
+          - name: p99-latency
+            query: >-
+              histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{namespace="storefront-{{ .Environment }}"}[2m])))
+            op: "<"
+            threshold: 0.5
+            initialDelay: 1m
+            for: 5m
+            interval: 30s
+      prod:
+        target: k8s-prod
+        params:
+          <<: *storefront
+          values: {replicaCount: 6}
+        gates: *storefront-gates
+
+  billing-api:
+    # A .NET Framework app on Windows Server / IIS behind a load balancer.
+    environments:
+      prod:
+        target: iis-prod
+        params:
+          playbook: /etc/shipyard/ansible/deploy-iis.yml
+          limit: billing
+          extraVars:
+            app_pool: BillingApi
+            site_path: 'D:\sites\billing-api'
+            artifact_url: https://artifacts.example.com/billing-api
+        gates:
+          - name: availability
+            query: avg(probe_success{job="blackbox",service="billing-api"})
+            op: ">="
+            threshold: 1
+            for: 3m
+            interval: 30s

@@ -1,0 +1,16 @@
+# version is set by shipyard (params.versionKey: version). Versions ending in
+# "-faulty" make the app fail half of its requests while staying Ready.
+version: "0.0.0"
+
+replicaCount: 2
+
+image:
+  repository: hello
+  tag: dev
+  pullPolicy: IfNotPresent
+
+selfTrafficRPS: 5
+
+resources:
+  requests: {cpu: 10m, memory: 16Mi}
+  limits: {memory: 64Mi}

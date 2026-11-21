@@ -1,0 +1,89 @@
+# How a product team deploys through shipyard from GitLab CI.
+#
+# The pipeline builds the image, then asks shipyard to deploy that tag. It does
+# not need cluster credentials, Helm, kubeconfigs or WinRM passwords: shipyard
+# owns those. The job authenticates with a short-lived OIDC id_token that
+# shipyard verifies against GitLab's JWKS (auth.oidc in shipyard.yaml).
+#
+# `shipyard deploy --wait` streams the audit trail into the job log and exits
+#   0 succeeded, 1 failed / rolled back / cancelled, 2 API or usage error,
+#   3 --timeout reached (the deployment continues server-side).
+
+stages: [build, review, stage, prod]
+
+variables:
+  SHIPYARD_URL: https://shipyard.platform.example.com
+  SERVICE: storefront
+  IMAGE: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+
+.shipyard:
+  image: ghcr.io/nvimq/shipyard:0.1.0
+  id_tokens:
+    SHIPYARD_TOKEN:
+      aud: shipyard
+  # Deployments to one environment are serialized by shipyard itself (one
+  # active deployment per service and environment); resource_group also
+  # keeps GitLab from starting a second job that would get HTTP 409.
+  resource_group: $SERVICE-$CI_ENVIRONMENT_NAME
+  script:
+    - shipyard deploy --service "$SERVICE" --env "$DEPLOY_ENV" --version "$CI_COMMIT_SHORT_SHA" --wait --timeout 20m
+
+build:
+  stage: build
+  image: docker:27
+  services: [docker:27-dind]
+  script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker build -t "$IMAGE" .
+    - docker push "$IMAGE"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+deploy:review:
+  extends: .shipyard
+  stage: review
+  needs: [build]
+  variables: {DEPLOY_ENV: review}
+  environment:
+    name: review/$CI_COMMIT_REF_SLUG
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+deploy:stage:
+  extends: .shipyard
+  stage: stage
+  needs: [build]
+  variables: {DEPLOY_ENV: stage}
+  environment: {name: stage}
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# prod is `protected: true` in shipyard.yaml: the deployment is created and
+# waits until someone with the approve role runs `shipyard approve <id>`
+# (four-eyes: the requester cannot approve their own deployment). The job
+# keeps waiting and shows "waiting for approval" in its log.
+deploy:prod:
+  extends: .shipyard
+  stage: prod
+  needs: [deploy:stage]
+  variables: {DEPLOY_ENV: prod}
+  environment: {name: prod}
+  script:
+    - shipyard deploy --service "$SERVICE" --env prod --version "$CI_COMMIT_SHORT_SHA" --wait --timeout 2h
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+
+rollback:prod:
+  extends: .shipyard
+  stage: prod
+  needs: [deploy:prod]
+  variables: {DEPLOY_ENV: prod}
+  environment: {name: prod}
+  script:
+    - shipyard rollback --service "$SERVICE" --env prod --wait --timeout 2h
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
