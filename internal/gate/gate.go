@@ -150,7 +150,7 @@ func check(g config.Gate, samples []Sample) error {
 	}
 	for _, s := range values {
 		if !compare(s.Value, g.Op, g.Threshold) {
-			return fmt.Errorf("value %g %s %g does not hold %s", s.Value, g.Op, g.Threshold, labelString(s.Labels))
+			return fmt.Errorf("value %g %s %g does not hold%s", s.Value, g.Op, g.Threshold, labelString(s.Labels))
 		}
 	}
 	return nil
@@ -187,7 +187,7 @@ func labelString(l map[string]string) string {
 		return ""
 	}
 	b, _ := json.Marshal(l)
-	return string(b)
+	return " for " + string(b)
 }
 
 func render(query string, vars Vars) (string, error) {
