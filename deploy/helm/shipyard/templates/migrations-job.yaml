@@ -1,0 +1,45 @@
+{{- if .Values.migrations.enabled }}
+# Runs before server and workers are updated. Hooks run before regular
+# resources exist, so the job only needs the database Secret (which must
+# already exist) and uses the namespace's default service account without a
+# token. Migrations take a PostgreSQL advisory lock, so retries are safe.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "shipyard.fullname" . }}-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "shipyard.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        {{- include "shipyard.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "shipyard.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["migrate"]
+          env:
+            - name: SHIPYARD_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "database.existingSecret is required" .Values.database.existingSecret }}
+                  key: {{ .Values.database.secretKey }}
+          resources: {{- toYaml .Values.migrations.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+{{- end }}

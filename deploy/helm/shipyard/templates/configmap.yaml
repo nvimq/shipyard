@@ -1,0 +1,13 @@
+{{- if not .Values.existingConfigMap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "shipyard.fullname" . }}
+  labels: {{- include "shipyard.labels" . | nindent 4 }}
+data:
+  shipyard.yaml: |
+    {{- /* database.url is required by validation but always overridden by SHIPYARD_DATABASE_URL. */}}
+    {{- $cfg := deepCopy .Values.config }}
+    {{- $_ := set $cfg "database" (dict "url" "from-env:SHIPYARD_DATABASE_URL") }}
+    {{- toYaml $cfg | nindent 4 }}
+{{- end }}

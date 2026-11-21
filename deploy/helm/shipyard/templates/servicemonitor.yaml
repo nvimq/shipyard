@@ -1,0 +1,21 @@
+{{- if .Values.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "shipyard.fullname" . }}
+  labels:
+    {{- include "shipyard.labels" . | nindent 4 }}
+    {{- with .Values.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "shipyard.selectorLabels" . | nindent 6 }}
+  endpoints:
+    # Server Service exposes /metrics on "http", the worker Service on "metrics".
+    - port: http
+      interval: {{ .Values.serviceMonitor.interval }}
+    - port: metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+{{- end }}

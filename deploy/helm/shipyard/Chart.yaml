@@ -1,0 +1,12 @@
+apiVersion: v2
+name: shipyard
+description: Deployment orchestrator — API server and workers with PostgreSQL-backed queue
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/nvimq/shipyard
+sources:
+  - https://github.com/nvimq/shipyard
+maintainers:
+  - name: Nurdaulet Bolat
+    url: https://github.com/nvimq

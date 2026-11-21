@@ -1,0 +1,19 @@
+{{- range $component := list "server" "worker" }}
+{{- $cfg := index $.Values $component }}
+{{- if and $cfg.podDisruptionBudget.enabled (gt (int $cfg.replicas) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "shipyard.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "shipyard.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  minAvailable: {{ $cfg.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "shipyard.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+{{- end }}
+{{- end }}

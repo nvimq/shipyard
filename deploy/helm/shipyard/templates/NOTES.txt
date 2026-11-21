@@ -1,0 +1,8 @@
+shipyard {{ .Chart.AppVersion }} installed.
+
+API and status page:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "shipyard.fullname" . }} 8080:{{ .Values.server.service.port }}
+  open http://localhost:8080
+
+Deploy from CI:
+  SHIPYARD_URL=http://{{ include "shipyard.fullname" . }}.{{ .Release.Namespace }}.svc shipyard deploy --service <name> --env <env> --version <v> --wait

@@ -1,0 +1,25 @@
+# Values used by `make helm-lint` / CI to render every optional template.
+database:
+  existingSecret: shipyard-db
+serviceMonitor:
+  enabled: true
+rbac:
+  namespaces: [hello-stage, hello-prod]
+config:
+  auth:
+    tokens:
+      - name: gitlab-ci
+        sha256: 7c43ef5ae21d43ce2743f770c68e24def1a43ee2f416d2438410c8af7af2ff2c
+        roles: [deploy]
+  targets:
+    local:
+      type: helm
+      helm: {}
+  environments:
+    stage: {}
+    prod: {protected: true}
+  services:
+    hello:
+      environments:
+        stage: {target: local, params: {chart: oci://registry.example.com/charts/hello, chartVersion: 0.1.0, versionKey: version}}
+        prod: {target: local, params: {chart: oci://registry.example.com/charts/hello, chartVersion: 0.1.0, versionKey: version}}

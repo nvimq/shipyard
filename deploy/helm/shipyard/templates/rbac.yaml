@@ -1,0 +1,41 @@
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "shipyard.serviceAccountName" . }}
+  labels: {{- include "shipyard.labels" . | nindent 4 }}
+  {{- with .Values.serviceAccount.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- if .Values.rbac.create }}
+{{- range .Values.rbac.namespaces }}
+---
+# Helm needs to manage the chart's resources plus its release Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "shipyard.fullname" $ }}-deployer
+  namespace: {{ . }}
+  labels: {{- include "shipyard.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: ["", "apps", "batch", "autoscaling", "policy", "networking.k8s.io", "rbac.authorization.k8s.io"]
+    resources: ["*"]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "shipyard.fullname" $ }}-deployer
+  namespace: {{ . }}
+  labels: {{- include "shipyard.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "shipyard.fullname" $ }}-deployer
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "shipyard.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}
