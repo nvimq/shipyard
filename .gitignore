@@ -1,0 +1,6 @@
+/bin/
+/dist/
+/test/e2e/.work/
+coverage.out
+*.test
+.DS_Store
